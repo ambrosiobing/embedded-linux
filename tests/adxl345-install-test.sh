@@ -98,21 +98,26 @@ if [ -z "$RT" ]; then
 	done_summary
 	exit 0
 fi
-if ! "$RT" info >/dev/null 2>&1; then
-	# Two different faults produce one failure here, and saying which
-	# costs one more call. A daemon that is down needs starting; a
-	# socket this user cannot open needs the docker group and a new
-	# login. Reporting the first when it is the second sends the reader
-	# to the wrong place.
+if ! rt_err=$("$RT" info 2>&1); then
+	# STOP DIAGNOSING AND PRINT WHAT IT SAID. The first version of this
+	# offered two causes, a stopped daemon and a socket permission, and on
+	# Tuesday 1 December 2026 the real one was neither. podman is
+	# daemonless, so there was no service to restart, and the failure was
+	# that /run/user/1000 did not exist: nothing had created it, and
+	# /run/user is root-owned, so rootless podman could not make its
+	# RunRoot. A message naming a service sends the reader somewhere there
+	# is no service. The runtime's own words are better than any guess this
+	# test can make, and the root check is kept only because it genuinely
+	# separates the docker group case.
 	if sudo -n "$RT" info >/dev/null 2>&1; then
-		skipped "$RT answers to root but not to $(id -un), so this is a
-         socket permission rather than a stopped daemon. Add the user to
-         the docker group and log in again, or run this under sudo."
+		skipped "$RT answers to root and not to $(id -un). For docker that is
+         the docker group and a fresh login. Its error as $(id -un) follows."
 	else
-		skipped "$RT is installed and not answering, to this user or to
-         root, so no container was started. On WSL that is usually the
-         service not running."
+		skipped "$RT is installed and answers to neither $(id -un) nor root,
+         so no container was started. Its error follows, and that is the
+         thing to read rather than anything this test would guess."
 	fi
+	printf '%s\n' "$rt_err" | head -5 | sed 's/^/         /'
 	done_summary
 	exit 0
 fi
