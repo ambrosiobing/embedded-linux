@@ -111,6 +111,44 @@ WSL2 grows its virtual disk on demand but does not shrink it. 60 GB of build
 tree stays allocated to the VM afterwards unless the disk is compacted, so
 `./go clean` after a successful build is worth the two minutes.
 
+### Podman under WSL2 needs one directory made by hand after every restart
+
+`tests/adxl345-install-test.sh` runs two containers, and on the wsl laptop
+JPTOUPM678 podman refuses to start until `/run/user/1000` exists:
+
+```
+RunRoot is pointing to a path (/run/user/1000/containers) which is not writable
+Error: creating events dirs: mkdir /run/user/1000: permission denied
+```
+
+Podman computes its rootless runroot as `/run/user/$UID` and **does not take
+that from `XDG_RUNTIME_DIR`**, so exporting one elsewhere changes nothing.
+The directory is normally created by logind at login, and `/etc/wsl.conf` on
+that laptop sets `systemd=false`, so there is no logind and nothing creates
+it. `/run/user` itself is root-owned and recreated empty at every WSL boot.
+
+```sh
+sudo mkdir -p /run/user/1000
+sudo chown "$(id -u):$(id -g)" /run/user/1000
+sudo chmod 700 /run/user/1000
+podman info | head -3
+```
+
+**That does not survive a WSL restart.** Podman worked on Saturday 3 October
+2026 and Sunday 4 October 2026, which is the date on the storage directory
+under `~/.local/share/containers`, and failed on Tuesday 1 December 2026 with
+nothing about podman changed in between: the directory had simply gone with
+the VM. If podman is
+wanted permanently, `systemd=true` under `[boot]` in `/etc/wsl.conf` plus a
+`wsl --shutdown` makes logind create it at every login, at the cost of
+changing how that distro boots.
+
+Two wrong causes were published for this before the right one, and both are
+recorded in `tests/adxl345-install-test.sh`: that a daemon was stopped, which
+podman does not have, and that `XDG_RUNTIME_DIR` governed the path, which it
+does not. The test now prints the runtime's own first five lines instead of
+naming a cause.
+
 ## First run
 
 ```sh
