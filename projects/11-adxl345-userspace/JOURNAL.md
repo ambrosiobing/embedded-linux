@@ -1432,3 +1432,73 @@ assertion count came from this project's README rather than from a run, and
 the README was one behind, which is the same fault the README was about to
 be corrected for. Each of the three was a fact available in a file that was
 not read before writing the block.
+
+## 25. Two months on, the same figures, and two wrong causes before the host
+
+*Tuesday 1 December 2026.* Criterion 5 was re-run on the wsl laptop
+JPTOUPM678 and reproduced exactly: 15 passed, 0 failed, 0 skipped in
+`tests/adxl345-install-test.sh` and 32 passed, 0 failed in the prover inside
+`debian:trixie-slim`. Nothing in the packaging was touched in between.
+
+**That is a stronger result than the original run.** Both container bases
+have had two months of archive movement under them, `adduser` is still not
+in the slim base, `dh_shlibdeps` still resolved `libc6 (>= 2.34)` and
+`python3:any` strict, and the udev rule still landed at
+`/usr/lib/udev/rules.d/60-adxl345.rules` through the merged `/usr`. A
+packaging result that holds against a moving archive is worth more than one
+taken once, and until today this project had only the latter.
+
+Two things had also been added since October and showed up in the prover's
+output for the first time: `adxl-map` timing the open and saying whether the
+interrupt path was inside what it measured, which is criterion 1's
+instrument, and the dbgsym handling in the test, which is why five `.deb`
+files are now named rather than counted.
+
+### The packaging was fine. The host was not, and I guessed twice
+
+Podman refused to start:
+
+    RunRoot is pointing to a path (/run/user/1000/containers) which is not writable
+    Error: creating events dirs: mkdir /run/user/1000: permission denied
+
+The test's own message said this was probably a stopped service. **Podman is
+daemonless, so there was no service.** That message was a guess I had written
+into the tool in October, where it would be repeated to every future reader
+rather than said once and corrected.
+
+The second guess was that `XDG_RUNTIME_DIR` governed the path. It was
+exported to a directory under `$HOME` and podman went to `/run/user/1000`
+anyway, which disproved it in one command.
+
+What is actually true, and measured: podman computes its rootless runroot as
+`/run/user/$UID` and does not take it from `XDG_RUNTIME_DIR`. That directory
+is created by logind at login, `/etc/wsl.conf` on this laptop sets
+`systemd=false`, so there is no logind. `/run/user` is root-owned and
+recreated empty at every WSL boot, which is why `ls -ld` dated it
+Friday 27 November 2026, the day the VM last started. Three commands
+create it and none of them survives a restart.
+
+So "it worked in October and fails in December" has nothing to do with
+podman or with the packaging. `~/.local/share/containers/storage` is dated
+Sunday 4 October 2026, the directory simply went with the VM, and the
+evidence that it was ever there is a storage tree with no runtime beside it.
+
+`tests/adxl345-install-test.sh` now prints the runtime's own first five lines
+instead of naming a cause, and `docs/BUILD-HOST.md` carries the three
+commands with both wrong turns named, because a host document that records
+only the answer teaches nobody which wrong turns look plausible.
+
+### And the front table was wrong for two months
+
+The repository's own front page still read "Built, packaged and tested on a
+host, never run on a board: three of six acceptance criteria met without a
+sensor." Three was right by accident. Criterion 2 was measured on the part on
+Saturday 3 October 2026 and criterion 5 closed both halves that weekend, so
+the row credited a hardware measurement to host work and told a reader the
+sensor had never been touched, while this project's README had said "the part
+has been read, and this library has not read it" since that weekend.
+
+The assertion total in that row was dropped rather than corrected. It said
+133, the suites now list 77, 22 and 35 with an install suite besides, and a
+count kept in two places goes stale in one of them. That is the third time
+the front table has been the page nobody looked at.
